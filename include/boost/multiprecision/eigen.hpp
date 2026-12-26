@@ -163,7 +163,32 @@ struct NumTraitsImp : public NumTraitsImp<B2, B2>
 
 template <class Backend, boost::multiprecision::expression_template_option ExpressionTemplates>
 struct NumTraits<boost::multiprecision::number<Backend, ExpressionTemplates> > : public NumTraitsImp<boost::multiprecision::number<Backend, ExpressionTemplates>, typename boost::multiprecision::number<Backend, ExpressionTemplates>::value_type>
-{};
+{
+private:
+   using number_type = boost::multiprecision::number<Backend, ExpressionTemplates>;
+   using component_type = typename number_type::value_type;
+   using base_type = NumTraitsImp<number_type, component_type>;
+   static constexpr bool component_is_integer = boost::multiprecision::number_category<component_type>::value == boost::multiprecision::number_kind_integer;
+
+   static int max_digits10_imp(const std::true_type&)
+   {
+      return component_is_integer ? 0 : std::numeric_limits<component_type>::max_digits10;
+   }
+   static int max_digits10_imp(const std::false_type&)
+   {
+      // Preserve the default-precision stream formatting used by Eigen 3 for
+      // variable precision types, which have no finite type-wide maximum.
+      return base_type::digits10();
+   }
+public:
+   static int max_digits10()
+   {
+      return max_digits10_imp(std::integral_constant<bool,
+         component_is_integer || (std::numeric_limits<component_type>::is_specialized &&
+                                 (std::numeric_limits<component_type>::max_digits10 != INT_MAX) &&
+                                 (std::numeric_limits<component_type>::max_digits10 != 0))>());
+   }
+};
 template <class tag, class Arg1, class Arg2, class Arg3, class Arg4>
 struct NumTraits<boost::multiprecision::detail::expression<tag, Arg1, Arg2, Arg3, Arg4> > : public NumTraits<typename boost::multiprecision::detail::expression<tag, Arg1, Arg2, Arg3, Arg4>::result_type>
 {};
